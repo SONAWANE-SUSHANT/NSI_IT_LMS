@@ -1,13 +1,14 @@
--- Migration 001: user_roles
--- Source table: user_roles
+CREATE TABLE user_roles (
+id INT UNSIGNED AUTO_INCREMENT,
+name VARCHAR(100) NOT NULL,
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+created_by INT UNSIGNED DEFAULT 1,
+updated_by INT UNSIGNED DEFAULT 1,
+PRIMARY KEY (id),
+CONSTRAINT uk_user_roles_name UNIQUE (name)
+);
 
-CREATE TABLE IF NOT EXISTS user_roles (
-    id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    name VARCHAR(100) NOT NULL,
-    created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    created_by INT UNSIGNED DEFAULT 1,
-    updated_by INT UNSIGNED DEFAULT 1,
-    PRIMARY KEY (id),
-    UNIQUE KEY uk_user_roles_name (name)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+-- Insert table data
+INSERT INTO user_roles (name)
+VALUES ('Admin'), ('Instructor'),('Student');
