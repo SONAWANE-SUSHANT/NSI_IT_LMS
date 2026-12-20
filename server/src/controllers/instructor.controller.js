@@ -74,7 +74,7 @@ const createBatchSession = async (req, res) => {
       data: session,
     });
   } catch (error) {
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       message: error.message,
     });

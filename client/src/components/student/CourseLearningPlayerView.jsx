@@ -29,6 +29,8 @@ import {
   Tv,
 } from 'lucide-react';
 import { parseVideoUrl } from '../../utils/videoUtils';
+import { isProtectedRecordingProxyUrl } from '../../utils/liveSessionUtils';
+import { resolveAuthorizedVideoUrl } from '../../services/liveSessionService';
 import { useStudentPortal } from '../../context/StudentPortalContext';
 import { recordSessionAccess, markSessionComplete } from '../../services/progressService';
 import CourseReviewsSection from './CourseReviewsSection';
@@ -242,10 +244,14 @@ export default function CourseLearningPlayerView({
     return `${m}min`;
   };
 
-  // Resolve video URL for selected lecture
-  const isSelectedLive =
+  // Resolve video URL for selected lecture (completed LIVE classes switch to recording playback)
+  const isSelectedLiveType =
     selectedLecture &&
     (selectedLecture.session_type === 'LIVE' || selectedLecture.lecture_type === 'LIVE');
+  const isSelectedLive =
+    isSelectedLiveType &&
+    selectedLecture.status !== 'COMPLETED' &&
+    selectedLecture.status !== 'CANCELLED';
 
   const handleOpenLiveMeeting = () => {
     if (selectedLecture?.session_url) {
@@ -253,10 +259,52 @@ export default function CourseLearningPlayerView({
     }
   };
 
-  const selectedRecUrl = selectedLecture
+  const rawSelectedRecUrl = selectedLecture
     ? selectedLecture.recording_url ||
-      (!isSelectedLive ? selectedLecture.session_url : null)
+      (!isSelectedLiveType ? selectedLecture.session_url : null)
     : null;
+
+  const [resolvedRecUrl, setResolvedRecUrl] = useState('');
+  const [resolvingRecUrl, setResolvingRecUrl] = useState(false);
+  const [recPlaybackError, setRecPlaybackError] = useState('');
+  const [recRetryCount, setRecRetryCount] = useState(0);
+
+  useEffect(() => {
+    setRecPlaybackError('');
+    if (!selectedLecture || !rawSelectedRecUrl) {
+      setResolvedRecUrl('');
+      setResolvingRecUrl(false);
+      return;
+    }
+
+    if (!isProtectedRecordingProxyUrl(rawSelectedRecUrl)) {
+      setResolvedRecUrl(rawSelectedRecUrl);
+      setResolvingRecUrl(false);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvingRecUrl(true);
+    setResolvedRecUrl('');
+
+    resolveAuthorizedVideoUrl(rawSelectedRecUrl, selectedLecture.id)
+      .then((url) => {
+        if (!cancelled) setResolvedRecUrl(url);
+      })
+      .catch((err) => {
+        if (!cancelled) setRecPlaybackError(err.message || 'Unable to authorize recording stream.');
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingRecUrl(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedLecture?.id, rawSelectedRecUrl, recRetryCount]);
+
+  const selectedRecUrl =
+    resolvedRecUrl || (!isProtectedRecordingProxyUrl(rawSelectedRecUrl) ? rawSelectedRecUrl : null);
 
   const parsedVideo = selectedRecUrl ? parseVideoUrl(selectedRecUrl) : null;
 
@@ -602,12 +650,53 @@ export default function CourseLearningPlayerView({
                           <span>Join Live Meeting Now</span>
                           <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                         </button>
+                      ) : selectedLecture.id ? (
+                        <>
+                          {(selectedLecture.canJoin || selectedLecture.status === 'LIVE') && (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`${basePath}/live-sessions/${selectedLecture.id}/classroom`)}
+                              className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 active:scale-98 transition-all shadow-lg cursor-pointer min-h-[44px] w-full xs:w-auto"
+                            >
+                              <Video className="w-4 h-4" />
+                              <span>Enter Live Classroom</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => navigate(`${basePath}/live-sessions/${selectedLecture.id}`)}
+                            className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl sm:rounded-2xl text-xs sm:text-sm font-bold text-slate-100 bg-white/10 hover:bg-white/20 border border-white/20 transition-all cursor-pointer min-h-[44px] w-full xs:w-auto"
+                          >
+                            <Video className="w-4 h-4" />
+                            <span>View Live Session Details</span>
+                          </button>
+                        </>
                       ) : (
                         <span className="text-xs text-slate-400 italic bg-white/10 px-4 py-2 rounded-xl">
-                          Live link will be activated right before class begins
+                          Live classroom opens before class begins
                         </span>
                       )}
                     </div>
+                  </div>
+                ) : resolvingRecUrl ? (
+                  <div className="flex flex-col items-center justify-center p-8 text-slate-300 w-full h-full bg-slate-950">
+                    <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
+                    <span className="text-xs font-semibold">Authorizing recording stream…</span>
+                  </div>
+                ) : recPlaybackError ? (
+                  <div className="text-center p-6 sm:p-8 text-rose-300 bg-slate-950 w-full h-full flex flex-col items-center justify-center space-y-2.5">
+                    <AlertCircle className="w-10 h-10 mx-auto text-rose-400" />
+                    <h4 className="text-sm sm:text-base font-bold text-white">Recording Playback Unavailable</h4>
+                    <p className="text-xs text-rose-200 max-w-sm">{recPlaybackError}</p>
+                    {isProtectedRecordingProxyUrl(rawSelectedRecUrl) && (
+                      <button
+                        type="button"
+                        onClick={() => setRecRetryCount((c) => c + 1)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 cursor-pointer"
+                      >
+                        Retry Playback
+                      </button>
+                    )}
                   </div>
                 ) : selectedRecUrl && parsedVideo ? (
                   /* RECORDED VIDEO STREAM WITH PROTECTIVE SHIELD & VIEW CONTROLS */
@@ -661,8 +750,14 @@ export default function CourseLearningPlayerView({
                         key={parsedVideo.embedUrl}
                         src={parsedVideo.embedUrl}
                         controls
+                        preload="metadata"
                         controlsList="nodownload"
                         onContextMenu={(e) => e.preventDefault()}
+                        onError={() =>
+                          setRecPlaybackError(
+                            'Unable to stream this recording. Please click Retry Playback.'
+                          )
+                        }
                         autoPlay
                         playsInline
                         className="w-full h-full object-contain"
@@ -689,15 +784,18 @@ export default function CourseLearningPlayerView({
                     )}
                   </>
                 ) : (
-                  /* PENDING RECORDING UPLOAD */
+                  /* PENDING / PROCESSING / FAILED RECORDING STATE */
                   <div className="text-center p-6 sm:p-8 text-slate-400 bg-slate-900/90 w-full h-full flex flex-col items-center justify-center">
                     <Video className="w-10 h-10 sm:w-12 sm:h-12 mx-auto mb-2 text-indigo-400 opacity-60" />
                     <h4 className="text-sm sm:text-base font-bold text-slate-200">
                       {selectedLecture.title}
                     </h4>
                     <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                      This recorded class is scheduled in the syllabus. The instructor will upload the
-                      recording video shortly.
+                      {selectedLecture.recording_status === 'PROCESSING'
+                        ? 'This lecture recording is currently processing and uploading to Google Drive. Please check back shortly.'
+                        : selectedLecture.recording_status === 'FAILED'
+                        ? 'Recording upload encountered an error and is currently unavailable.'
+                        : 'This lecture recording is not available yet. Please check back after the instructor publishes the recording.'}
                     </p>
                   </div>
                 )}

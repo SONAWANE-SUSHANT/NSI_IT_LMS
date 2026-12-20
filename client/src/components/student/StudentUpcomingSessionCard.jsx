@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Video, Calendar, Clock, User, ExternalLink } from 'lucide-react';
+import { useStudentPortal } from '../../context/StudentPortalContext';
 import VideoPlayerModal from '../shared/VideoPlayerModal';
 
 export default function StudentUpcomingSessionCard({ session }) {
   const [isPlayerOpen, setIsPlayerOpen] = useState(false);
+  const { isViewingAsAdmin, baseRoute } = useStudentPortal();
+  const liveSessionBase = isViewingAsAdmin ? `${baseRoute}/live-sessions` : '/student/live-sessions';
   const isLive = session.session_type === 'LIVE';
 
   return (
@@ -87,10 +91,22 @@ export default function StudentUpcomingSessionCard({ session }) {
                 <Video className="w-3.5 h-3.5 text-indigo-600" />
                 <span>Watch Recording</span>
               </button>
+            ) : session.canJoin || session.status === 'LIVE' ? (
+              <Link
+                to={`${liveSessionBase}/${session.id}/classroom`}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-xs"
+              >
+                <Video className="w-4 h-4" />
+                <span>Join Live Class</span>
+              </Link>
             ) : (
-              <span className="text-xs text-slate-400 italic bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200">
-                Link available soon
-              </span>
+              <Link
+                to={`${liveSessionBase}/${session.id}`}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 transition-colors"
+              >
+                <Video className="w-3.5 h-3.5" />
+                <span>Session Details</span>
+              </Link>
             )
           ) : (
             /* RECORDED session */

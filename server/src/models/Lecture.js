@@ -15,6 +15,11 @@ const Lecture = sequelize.define(
       allowNull: false,
     },
 
+    batch_id: {
+      type: DataTypes.INTEGER.UNSIGNED,
+      allowNull: true,
+    },
+
     instructor_id: {
       type: DataTypes.INTEGER.UNSIGNED,
       allowNull: true,
@@ -81,6 +86,17 @@ const Lecture = sequelize.define(
       allowNull: true,
     },
 
+    livekit_room_name: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+      unique: true,
+    },
+
+    egress_id: {
+      type: DataTypes.STRING(150),
+      allowNull: true,
+    },
+
     // Backward-compatibility alias
     meet_url: {
       type: DataTypes.VIRTUAL,
@@ -97,18 +113,58 @@ const Lecture = sequelize.define(
       allowNull: true,
     },
 
+    recording_file_path: {
+      type: DataTypes.STRING(1000),
+      allowNull: true,
+    },
+
     recording_provider: {
       type: DataTypes.ENUM("GOOGLE_DRIVE", "S3"),
       allowNull: true,
     },
 
+    drive_file_id: {
+      type: DataTypes.STRING(200),
+      allowNull: true,
+    },
+
+    drive_folder_id: {
+      type: DataTypes.STRING(200),
+      allowNull: true,
+    },
+
     recording_status: {
-      type: DataTypes.ENUM("NOT_AVAILABLE", "AVAILABLE"),
+      type: DataTypes.ENUM("NOT_AVAILABLE", "PROCESSING", "AVAILABLE", "FAILED"),
       allowNull: false,
       defaultValue: "NOT_AVAILABLE",
     },
 
+    recording_error: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
+
     published_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+
+    live_started_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+
+    live_ended_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+
+    recording_started_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+
+    recording_ended_at: {
       type: DataTypes.DATE,
       allowNull: true,
     },
@@ -128,6 +184,36 @@ const Lecture = sequelize.define(
     timestamps: true,
     createdAt: "created_at",
     updatedAt: "updated_at",
+    hooks: {
+      beforeSave: async (lecture, options) => {
+        if (lecture.batch_id === null || lecture.batch_id === undefined) {
+          return;
+        }
+        const { CourseBatch, CourseModule } = sequelize.models;
+        if (!CourseBatch || !CourseModule) return;
+
+        const [batch, mod] = await Promise.all([
+          CourseBatch.findByPk(lecture.batch_id, {
+            attributes: ["id", "course_id"],
+            transaction: options.transaction,
+          }),
+          CourseModule.findByPk(lecture.module_id, {
+            attributes: ["id", "course_id"],
+            transaction: options.transaction,
+          }),
+        ]);
+
+        if (!batch) {
+          throw new Error("Associated batch not found");
+        }
+        if (!mod) {
+          throw new Error("Associated course module not found");
+        }
+        if (Number(batch.course_id) !== Number(mod.course_id)) {
+          throw new Error("Session batch and module must belong to the same course");
+        }
+      },
+    },
   }
 );
 

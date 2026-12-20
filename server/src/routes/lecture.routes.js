@@ -3,8 +3,11 @@ const express = require("express");
 const router = express.Router();
 
 const lectureController = require("../controllers/lecture.controller");
+const liveSessionController = require("../controllers/liveSession.controller");
+const recordingController = require("../controllers/recording.controller");
 const authenticate = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
+const { validateSessionIdParam } = require("../validators/liveSession.validator");
 
 const {
   validateCreateLecture,
@@ -89,6 +92,52 @@ router.delete(
   auth,
   validateLectureId,
   lectureController.deleteLecture
+);
+
+/*
+ * LiveKit live session lifecycle & credentials (admin / assigned instructor)
+ */
+router.get(
+  "/lectures/:lectureId/live",
+  auth,
+  validateSessionIdParam,
+  liveSessionController.getMetadata
+);
+router.post(
+  "/lectures/:lectureId/live/start",
+  auth,
+  validateSessionIdParam,
+  liveSessionController.startSession
+);
+router.post(
+  "/lectures/:lectureId/live/end",
+  auth,
+  validateSessionIdParam,
+  liveSessionController.endSession
+);
+router.post(
+  "/lectures/:lectureId/live/token",
+  auth,
+  validateSessionIdParam,
+  liveSessionController.requestToken
+);
+router.post(
+  "/lectures/:lectureId/live/recording/start",
+  auth,
+  validateSessionIdParam,
+  recordingController.startRecording
+);
+router.post(
+  "/lectures/:lectureId/live/recording/stop",
+  auth,
+  validateSessionIdParam,
+  recordingController.stopRecording
+);
+router.post(
+  "/lectures/:lectureId/live/recording/retry",
+  auth,
+  validateSessionIdParam,
+  recordingController.retryUpload
 );
 
 module.exports = router;

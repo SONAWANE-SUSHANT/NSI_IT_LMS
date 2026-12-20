@@ -55,6 +55,7 @@ export default function InstructorDashboard() {
 
   const batchesPath = isViewingAsAdmin ? `${baseRoute}/batches` : '/instructor/batches';
   const schedulePath = isViewingAsAdmin ? `${baseRoute}/schedule` : '/instructor/schedule';
+  const liveLecturesPath = isViewingAsAdmin ? `${baseRoute}/live-lectures` : '/instructor/live-lectures';
 
   const loadData = async () => {
     setIsLoading(true);
@@ -113,6 +114,13 @@ export default function InstructorDashboard() {
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
             <Link
+              to={liveLecturesPath}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs transition-all border border-white/25 shadow-xs flex-1 sm:flex-initial"
+            >
+              <Video className="w-4 h-4" />
+              <span>Live Lectures</span>
+            </Link>
+            <Link
               to={batchesPath}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-white text-[#2e3a8c] font-bold text-xs hover:bg-indigo-50 transition-all shadow-md active:scale-98 flex-1 sm:flex-initial"
             >
@@ -153,7 +161,7 @@ export default function InstructorDashboard() {
           icon={<Video size={20} />}
           label="Teaching Mode"
           value="Live & Online"
-          subtext="Google Meet interactive"
+          subtext="Interactive live classrooms"
         />
       </div>
 
@@ -175,6 +183,13 @@ export default function InstructorDashboard() {
             >
               <CalendarDays size={14} />
               <span>Lecture Calendar</span>
+            </Link>
+            <Link
+              to={liveLecturesPath}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 min-h-[38px] rounded-xl text-xs font-bold text-[#2e3a8c] bg-[#e7e9fb] hover:bg-indigo-100 border border-[#c7cef5] transition-colors shadow-2xs"
+            >
+              <Video size={14} />
+              <span>Live Lectures</span>
             </Link>
             <Link
               to={batchesPath}

@@ -14,6 +14,7 @@ const {
   CourseProgress,
 } = require("../models");
 const { recalculateCourseProgress } = require("./progress.service");
+const { computeJoinEligibility } = require("./liveSession.service");
 
 /**
  * Get all batches the student is enrolled in
@@ -135,9 +136,21 @@ const getBatchCourseContent = async (batchId, studentId) => {
       {
         model: Lecture,
         as: "lectures",
-        where: { status: "PUBLISHED" },
+        where: {
+          status: { [Op.in]: ["SCHEDULED", "LIVE", "COMPLETED", "PUBLISHED"] },
+          [Op.or]: [
+            { batch_id: Number(batchId) },
+            { batch_id: null },
+          ],
+        },
         required: false,
         include: [
+          {
+            model: CourseBatch,
+            as: "batch",
+            attributes: ["id", "name", "batch_code"],
+            required: false,
+          },
           {
             model: LectureNote,
             as: "notes",
@@ -216,28 +229,14 @@ const getMyUpcomingSessions = async (studentId) => {
     attributes: ["batch_id"],
   });
 
-  const batchIds = enrollments.map((e) => e.batch_id);
+  const batchIds = [...new Set(enrollments.map((e) => e.batch_id).filter(Boolean))];
   if (!batchIds.length) return [];
-
-  const batches = await CourseBatch.findAll({
-    where: { id: { [Op.in]: batchIds } },
-    attributes: ["id", "name", "batch_code", "course_id"],
-  });
-
-  const courseIds = batches.map((b) => b.course_id);
-
-  const modules = await CourseModule.findAll({
-    where: { course_id: { [Op.in]: courseIds } },
-    attributes: ["id", "name", "course_id"],
-  });
-
-  const moduleIds = modules.map((m) => m.id);
-  if (!moduleIds.length) return [];
 
   const sessions = await Lecture.findAll({
     where: {
-      module_id: { [Op.in]: moduleIds },
-      status: "PUBLISHED",
+      batch_id: { [Op.in]: batchIds },
+      session_type: "LIVE",
+      status: { [Op.in]: ["SCHEDULED", "LIVE", "PUBLISHED"] },
     },
     include: [
       {
@@ -245,22 +244,43 @@ const getMyUpcomingSessions = async (studentId) => {
         as: "instructor",
         attributes: ["id", "first_name", "last_name", "email"],
       },
+      {
+        model: CourseModule,
+        as: "module",
+        attributes: ["id", "name", "course_id"],
+        required: false,
+        include: [
+          {
+            model: Course,
+            as: "course",
+            attributes: ["id", "code", "name"],
+            required: false,
+          },
+        ],
+      },
+      {
+        model: CourseBatch,
+        as: "batch",
+        attributes: ["id", "name", "batch_code", "course_id"],
+        required: true,
+      },
     ],
     order: [["scheduled_at", "ASC"], ["created_at", "DESC"]],
     limit: 10,
   });
 
-  const moduleMap = new Map(modules.map((m) => [m.id, m]));
-  const courseBatchMap = new Map(batches.map((b) => [b.course_id, b]));
-
   return sessions.map((s) => {
-    const mod = moduleMap.get(s.module_id);
-    const batch = mod ? courseBatchMap.get(mod.course_id) : null;
+    const eligibility = computeJoinEligibility(s, { isStudent: true });
     return {
       ...s.toJSON(),
-      module_name: mod?.name || "Module",
-      batch_name: batch?.name || "Batch",
-      batch_code: batch?.batch_code || "",
+      course_name: s.module?.course?.name || null,
+      course_code: s.module?.course?.code || null,
+      module_name: s.module?.name || "Module",
+      batch_name: s.batch?.name || "Batch",
+      batch_code: s.batch?.batch_code || "",
+      canJoin: eligibility.canJoin,
+      joinReason: eligibility.joinReason,
+      joinMessage: eligibility.joinMessage,
     };
   });
 };

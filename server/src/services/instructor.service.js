@@ -142,12 +142,27 @@ const getBatchCourseContent = async (batchId, instructorId) => {
     order: [
       ["display_order", "ASC"],
       ["id", "ASC"],
+      [{ model: Lecture, as: "lectures" }, "display_order", "ASC"],
+      [{ model: Lecture, as: "lectures" }, "id", "ASC"],
     ],
     include: [
       {
         model: Lecture,
         as: "lectures",
+        where: {
+          [Op.or]: [
+            { batch_id: Number(batchId) },
+            { batch_id: null },
+          ],
+        },
+        required: false,
         include: [
+          {
+            model: CourseBatch,
+            as: "batch",
+            attributes: ["id", "name", "batch_code"],
+            required: false,
+          },
           {
             model: LectureNote,
             as: "notes",
@@ -178,16 +193,58 @@ const getBatchCourseContent = async (batchId, instructorId) => {
  * Create a new live session / lecture
  */
 const createBatchSession = async (batchId, sessionData, instructorId) => {
+  const numericBatchId = Number(batchId);
+
   const assignment = await CourseInstructor.findOne({
     where: {
-      batch_id: batchId,
+      batch_id: numericBatchId,
       instructor_id: instructorId,
       status: "ACTIVE",
     },
   });
 
   if (!assignment) {
-    throw new Error("You are not authorized to create sessions for this batch");
+    const error = new Error("You are not authorized to create sessions for this batch");
+    error.status = 403;
+    throw error;
+  }
+
+  const batch = await CourseBatch.findByPk(numericBatchId, {
+    attributes: ["id", "course_id", "name", "batch_code"],
+  });
+
+  if (!batch) {
+    const error = new Error("Batch not found");
+    error.status = 404;
+    throw error;
+  }
+
+  if (!sessionData.module_id) {
+    const error = new Error("Course module is required");
+    error.status = 400;
+    throw error;
+  }
+
+  const module = await CourseModule.findByPk(sessionData.module_id, {
+    attributes: ["id", "course_id", "name"],
+  });
+
+  if (!module) {
+    const error = new Error("Course module not found");
+    error.status = 404;
+    throw error;
+  }
+
+  if (Number(module.course_id) !== Number(batch.course_id)) {
+    const error = new Error("Selected module does not belong to this batch's course");
+    error.status = 400;
+    throw error;
+  }
+
+  if (!sessionData.title || !String(sessionData.title).trim()) {
+    const error = new Error("Session title is required");
+    error.status = 400;
+    throw error;
   }
 
   const isRecorded = sessionData.session_type === "RECORDED";
@@ -195,7 +252,8 @@ const createBatchSession = async (batchId, sessionData, instructorId) => {
   const sessionUrl = isRecorded ? null : (sessionData.session_url || null);
 
   const session = await Lecture.create({
-    module_id: sessionData.module_id,
+    module_id: module.id,
+    batch_id: numericBatchId,
     instructor_id: instructorId,
     title: sessionData.title.trim(),
     description: sessionData.description || null,
@@ -211,7 +269,20 @@ const createBatchSession = async (batchId, sessionData, instructorId) => {
     updated_by: instructorId,
   });
 
-  return session;
+  return await Lecture.findByPk(session.id, {
+    include: [
+      {
+        model: CourseBatch,
+        as: "batch",
+        attributes: ["id", "name", "batch_code", "course_id"],
+      },
+      {
+        model: CourseModule,
+        as: "module",
+        attributes: ["id", "name", "course_id"],
+      },
+    ],
+  });
 };
 
 module.exports = {

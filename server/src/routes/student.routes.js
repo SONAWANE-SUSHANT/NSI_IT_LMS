@@ -3,6 +3,8 @@ const authenticate = require("../middleware/auth.middleware");
 const authorizeRoles = require("../middleware/role.middleware");
 const studentController = require("../controllers/student.controller");
 const progressController = require("../controllers/progress.controller");
+const liveSessionController = require("../controllers/liveSession.controller");
+const { validateSessionIdParam } = require("../validators/liveSession.validator");
 
 const router = express.Router();
 
@@ -17,6 +19,19 @@ router.get("/batches/:batchId/content", studentController.getBatchCourseContent)
 
 // Get upcoming live sessions for the student
 router.get("/upcoming-sessions", studentController.getUpcomingSessions);
+
+// LiveKit classroom metadata & participant token
+router.get("/live-sessions", liveSessionController.getStudentLiveSessions);
+router.get(
+  "/sessions/:sessionId/live",
+  validateSessionIdParam,
+  liveSessionController.getMetadata
+);
+router.post(
+  "/sessions/:sessionId/live/token",
+  validateSessionIdParam,
+  liveSessionController.requestToken
+);
 
 // Session Tracking & Course Progress routes
 router.post("/sessions/:sessionId/access", progressController.recordSessionAccess);

@@ -30,10 +30,11 @@ const getAvailableQuizzes = async (studentId) => {
   // 2. Get courses for these batches
   const batches = await CourseBatch.findAll({
     where: { id: { [Op.in]: batchIds }, status: "ACTIVE" },
-    attributes: ["course_id"],
+    attributes: ["id", "course_id"],
     raw: true,
   });
 
+  const activeBatchIds = batches.map((b) => b.id);
   const courseIds = [...new Set(batches.map((b) => b.course_id))];
   if (!courseIds.length) return [];
 
@@ -46,10 +47,16 @@ const getAvailableQuizzes = async (studentId) => {
 
   const moduleIds = modules.map((m) => m.id);
 
-  // 4. Get sessions/lectures
+  // 4. Get sessions/lectures (course-wide + active enrolled batches)
   const sessions = moduleIds.length
     ? await Lecture.findAll({
-        where: { module_id: { [Op.in]: moduleIds } },
+        where: {
+          module_id: { [Op.in]: moduleIds },
+          [Op.or]: [
+            { batch_id: null },
+            ...(activeBatchIds.length ? [{ batch_id: { [Op.in]: activeBatchIds } }] : []),
+          ],
+        },
         attributes: ["id", "title", "module_id"],
       })
     : [];

@@ -12,6 +12,8 @@ import {
   BookOpen,
 } from 'lucide-react';
 import { parseVideoUrl } from '../../utils/videoUtils';
+import { isProtectedRecordingProxyUrl } from '../../utils/liveSessionUtils';
+import { resolveAuthorizedVideoUrl } from '../../services/liveSessionService';
 
 const ADMIN_PRIMARY = '#3c4cb8';
 const ADMIN_LIGHT = '#e7e9fb';
@@ -26,7 +28,10 @@ export default function VideoPlayerModal({
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'notes'
   const [iframeLoading, setIframeLoading] = useState(true);
   const [viewMode, setViewMode] = useState('fit'); // 'fit' | 'tall'
-  const playerContainerRef = useState(null)[0] || { current: null };
+  const [resolvedUrl, setResolvedUrl] = useState('');
+  const [resolvingPlayback, setResolvingPlayback] = useState(false);
+  const [playbackError, setPlaybackError] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   const handleToggleFullscreen = () => {
     const el = document.getElementById('modal-video-viewport');
@@ -54,14 +59,48 @@ export default function VideoPlayerModal({
     };
   }, [isOpen, onClose]);
 
-  // Reset loading state when lecture changes
+  const rawRecordingUrl = lecture?.recording_url || lecture?.session_url || '';
+
+  // Reset loading state & resolve authorized stream URL for protected Drive recordings
   useEffect(() => {
     setIframeLoading(true);
-  }, [lecture?.id, lecture?.recording_url]);
+    setPlaybackError('');
+
+    if (!isOpen || !lecture || !rawRecordingUrl) {
+      setResolvedUrl('');
+      setResolvingPlayback(false);
+      return;
+    }
+
+    if (!isProtectedRecordingProxyUrl(rawRecordingUrl)) {
+      setResolvedUrl(rawRecordingUrl);
+      setResolvingPlayback(false);
+      return;
+    }
+
+    let cancelled = false;
+    setResolvingPlayback(true);
+    setResolvedUrl('');
+
+    resolveAuthorizedVideoUrl(rawRecordingUrl, lecture.id)
+      .then((url) => {
+        if (!cancelled) setResolvedUrl(url);
+      })
+      .catch((err) => {
+        if (!cancelled) setPlaybackError(err.message || 'Unable to authorize recording playback.');
+      })
+      .finally(() => {
+        if (!cancelled) setResolvingPlayback(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, lecture?.id, rawRecordingUrl, retryCount]);
 
   if (!isOpen || !lecture) return null;
 
-  const recordingUrl = lecture.recording_url || lecture.session_url || '';
+  const recordingUrl = resolvedUrl || (!isProtectedRecordingProxyUrl(rawRecordingUrl) ? rawRecordingUrl : '');
   const parsed = parseVideoUrl(recordingUrl);
   const notes = (lecture.notes || []).filter((n) => n.status !== 'INACTIVE');
 
@@ -135,7 +174,26 @@ export default function VideoPlayerModal({
           }`}
           onContextMenu={(e) => e.preventDefault()}
         >
-          {!recordingUrl ? (
+          {resolvingPlayback ? (
+            <div className="flex flex-col items-center justify-center p-8 text-slate-300">
+              <div className="w-8 h-8 border-3 border-indigo-500 border-t-transparent rounded-full animate-spin mb-3" />
+              <p className="text-xs font-semibold">Authorizing LMS recording stream…</p>
+            </div>
+          ) : playbackError ? (
+            <div className="text-center p-8 text-rose-300 space-y-3">
+              <AlertCircle className="w-10 h-10 mx-auto text-rose-400" />
+              <p className="text-sm font-semibold">{playbackError}</p>
+              {isProtectedRecordingProxyUrl(rawRecordingUrl) && (
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((c) => c + 1)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white bg-[#3c4cb8] hover:bg-[#5566d6] cursor-pointer"
+                >
+                  Retry Playback
+                </button>
+              )}
+            </div>
+          ) : !recordingUrl ? (
             <div className="text-center p-8 text-slate-400">
               <AlertCircle className="w-10 h-10 mx-auto mb-2 text-slate-500" />
               <p className="text-sm font-semibold">No recording URL available for this lecture.</p>
@@ -180,10 +238,17 @@ export default function VideoPlayerModal({
 
               {parsed.type === 'video' ? (
                 <video
+                  key={parsed.embedUrl}
                   src={parsed.embedUrl}
                   controls
+                  preload="metadata"
                   controlsList="nodownload"
                   onContextMenu={(e) => e.preventDefault()}
+                  onError={() =>
+                    setPlaybackError(
+                      'Unable to stream the video recording. Please retry or check your connection.'
+                    )
+                  }
                   autoPlay
                   playsInline
                   className="w-full h-full object-contain"

@@ -120,6 +120,15 @@ For a complete breakdown of all 22 database tables, column schemas, foreign key 
    # Optional Judge0 RapidAPI / Self-hosted keys for programming quizzes
    JUDGE0_API_URL=https://judge0-ce.p.rapidapi.com
    JUDGE0_API_KEY=your_rapidapi_key
+   
+   # Optional Self-Hosted LiveKit Backend Config (NEVER add keys/secrets to client VITE_* vars)
+   # LIVEKIT_URL is the public WebSocket/HTTPS server URL shared with authorized clients at join time.
+   # LIVEKIT_API_KEY and LIVEKIT_API_SECRET are private backend-only credentials used to sign JWTs and call RoomServiceClient.
+   LIVEKIT_URL=wss://livekit.example.com
+   LIVEKIT_API_KEY=your_livekit_api_key
+   LIVEKIT_API_SECRET=your_livekit_api_secret
+   LIVEKIT_TOKEN_TTL=2h
+   LIVEKIT_ROOM_PREFIX=nsi-lms
    ```
 
 ---
@@ -147,6 +156,8 @@ node src/scripts/run_migrations.js
 cd server
 npm install
 npm run dev
+
+
 ```
 
 #### Start the Frontend Client SPA (Port 5173):

@@ -11,8 +11,9 @@ const {
 } = require("../models");
 
 /**
- * Verify that the student is enrolled in the course that contains this session.
- * student -> batch_students -> batches -> courses -> course_modules -> session
+ * Verify that the student is enrolled in the batch/course that contains this session.
+ * - If session.batch_id is set: student must be actively enrolled in that specific batch.
+ * - If session.batch_id is null (historical/course-wide): student must be actively enrolled in any batch of the course.
  */
 const verifyStudentSessionAccess = async (studentId, sessionId) => {
   const session = await Lecture.findByPk(sessionId, {
@@ -38,7 +39,25 @@ const verifyStudentSessionAccess = async (studentId, sessionId) => {
     throw error;
   }
 
-  // Check student active enrollment in any batch of this course
+  if (session.batch_id) {
+    const batchEnrollment = await CourseStudent.findOne({
+      where: {
+        student_id: studentId,
+        batch_id: session.batch_id,
+        status: "ACTIVE",
+      },
+    });
+
+    if (!batchEnrollment) {
+      const error = new Error("You are not enrolled in the batch for this session");
+      error.status = 403;
+      throw error;
+    }
+
+    return { session, courseId };
+  }
+
+  // Historical / course-wide session: check active enrollment in any batch of this course
   const batches = await CourseBatch.findAll({
     where: { course_id: courseId },
     attributes: ["id"],
@@ -69,6 +88,47 @@ const verifyStudentSessionAccess = async (studentId, sessionId) => {
 };
 
 /**
+ * Helper: Get active batch IDs for a student within a course
+ */
+const getStudentActiveBatchIdsForCourse = async (studentId, courseId, transaction = null) => {
+  const options = transaction ? { transaction } : {};
+  const batches = await CourseBatch.findAll({
+    where: { course_id: courseId },
+    attributes: ["id"],
+    ...options,
+  });
+  const courseBatchIds = batches.map((b) => b.id);
+  if (!courseBatchIds.length) return [];
+
+  const enrollments = await CourseStudent.findAll({
+    where: {
+      student_id: studentId,
+      batch_id: { [Op.in]: courseBatchIds },
+      status: "ACTIVE",
+    },
+    attributes: ["batch_id"],
+    ...options,
+  });
+
+  return [...new Set(enrollments.map((e) => e.batch_id).filter(Boolean))];
+};
+
+/**
+ * Helper: Build session batch scope filter (course-wide null + student's active batches in course)
+ */
+const buildSessionBatchFilter = (enrolledBatchIds = []) => {
+  if (enrolledBatchIds.length > 0) {
+    return {
+      [Op.or]: [
+        { batch_id: null },
+        { batch_id: { [Op.in]: enrolledBatchIds } },
+      ],
+    };
+  }
+  return { batch_id: null };
+};
+
+/**
  * Helper: Find the most recently accessed session progress for a course
  */
 const getLastAccessedSessionForCourse = async (studentId, courseId, transaction = null) => {
@@ -82,8 +142,14 @@ const getLastAccessedSessionForCourse = async (studentId, courseId, transaction 
   const moduleIds = modules.map((m) => m.id);
   if (!moduleIds.length) return null;
 
+  const enrolledBatchIds = await getStudentActiveBatchIdsForCourse(studentId, courseId, transaction);
+
   const publishedSessions = await Lecture.findAll({
-    where: { module_id: { [Op.in]: moduleIds }, status: "PUBLISHED" },
+    where: {
+      module_id: { [Op.in]: moduleIds },
+      status: "PUBLISHED",
+      ...buildSessionBatchFilter(enrolledBatchIds),
+    },
     attributes: ["id"],
     ...options,
   });
@@ -119,10 +185,13 @@ const recalculateCourseProgress = async (studentId, courseId, transaction = null
   let completedSessions = 0;
 
   if (moduleIds.length > 0) {
+    const enrolledBatchIds = await getStudentActiveBatchIdsForCourse(studentId, courseId, transaction);
+
     const publishedSessions = await Lecture.findAll({
       where: {
         module_id: { [Op.in]: moduleIds },
         status: "PUBLISHED",
+        ...buildSessionBatchFilter(enrolledBatchIds),
       },
       attributes: ["id"],
       ...options,

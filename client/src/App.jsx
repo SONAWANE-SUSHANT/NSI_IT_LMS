@@ -49,14 +49,18 @@ import StudentLayout from './components/student/StudentLayout';
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentSchedulePage from './pages/student/StudentSchedulePage';
 import StudentCoursesPage from './pages/student/StudentCoursesPage';
+import StudentLiveLecturesPage from './pages/student/StudentLiveLecturesPage';
 
 // Instructor portal
 import InstructorLayout from './components/instructor/InstructorLayout';
 import InstructorDashboard from './pages/instructor/InstructorDashboard';
 import InstructorSchedulePage from './pages/instructor/InstructorSchedulePage';
 import InstructorBatchesPage from './pages/instructor/InstructorBatchesPage';
+import InstructorLiveLecturesPage from './pages/instructor/InstructorLiveLecturesPage';
 
 import ScheduleCalendarPage from './pages/shared/ScheduleCalendarPage';
+import LiveSessionDetailsPage from './pages/shared/LiveSessionDetailsPage';
+import LiveClassroomHandoffPage from './pages/shared/LiveClassroomHandoffPage';
 
 // Announcements
 import StudentAnnouncementsPage from './pages/student/StudentAnnouncementsPage';
@@ -87,6 +91,9 @@ export default function App() {
         <Route index element={<StudentDashboard />} />
         <Route path="courses" element={<StudentCoursesPage />} />
         <Route path="schedule" element={<StudentSchedulePage />} />
+        <Route path="live-lectures" element={<StudentLiveLecturesPage />} />
+        <Route path="live-sessions/:sessionId" element={<LiveSessionDetailsPage role="STUDENT" />} />
+        <Route path="live-sessions/:sessionId/classroom" element={<LiveClassroomHandoffPage role="STUDENT" />} />
         <Route path="quizzes" element={<StudentQuizzesPage />} />
         <Route path="quizzes/:quizId" element={<StudentQuizDetailPage />} />
         <Route path="quizzes/:quizId/attempt/:attemptId" element={<StudentQuizTakingPage />} />
@@ -107,6 +114,9 @@ export default function App() {
         <Route index element={<InstructorDashboard />} />
         <Route path="batches" element={<InstructorBatchesPage />} />
         <Route path="schedule" element={<InstructorSchedulePage />} />
+        <Route path="live-lectures" element={<InstructorLiveLecturesPage />} />
+        <Route path="live-sessions/:sessionId" element={<LiveSessionDetailsPage role="INSTRUCTOR" />} />
+        <Route path="live-sessions/:sessionId/classroom" element={<LiveClassroomHandoffPage role="INSTRUCTOR" />} />
         <Route path="content" element={<CourseContentPage />} />
         <Route path="quizzes" element={<InstructorQuizzesPage />} />
         <Route path="quizzes/builder" element={<QuizBuilderPage />} />
@@ -128,6 +138,9 @@ export default function App() {
         <Route index element={<InstructorDashboard />} />
         <Route path="batches" element={<InstructorBatchesPage />} />
         <Route path="schedule" element={<InstructorSchedulePage />} />
+        <Route path="live-lectures" element={<InstructorLiveLecturesPage />} />
+        <Route path="live-sessions/:sessionId" element={<LiveSessionDetailsPage role="INSTRUCTOR" />} />
+        <Route path="live-sessions/:sessionId/classroom" element={<LiveClassroomHandoffPage role="INSTRUCTOR" />} />
         <Route path="content" element={<CourseContentPage />} />
         <Route path="quizzes" element={<InstructorQuizzesPage />} />
         <Route path="quizzes/builder" element={<QuizBuilderPage />} />
@@ -149,6 +162,9 @@ export default function App() {
         <Route index element={<StudentDashboard />} />
         <Route path="courses" element={<StudentCoursesPage />} />
         <Route path="schedule" element={<StudentSchedulePage />} />
+        <Route path="live-lectures" element={<StudentLiveLecturesPage />} />
+        <Route path="live-sessions/:sessionId" element={<LiveSessionDetailsPage role="STUDENT" />} />
+        <Route path="live-sessions/:sessionId/classroom" element={<LiveClassroomHandoffPage role="STUDENT" />} />
         <Route path="quizzes" element={<StudentQuizzesPage />} />
         <Route path="quizzes/:quizId" element={<StudentQuizDetailPage />} />
         <Route path="quizzes/:quizId/attempt/:attemptId" element={<StudentQuizTakingPage />} />

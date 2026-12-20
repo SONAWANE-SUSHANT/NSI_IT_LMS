@@ -13,6 +13,7 @@ import {
   Award,
   Megaphone,
   User,
+  Video,
 } from 'lucide-react';
 
 const ADMIN_PRIMARY = '#3c4cb8';
@@ -66,6 +67,7 @@ export default function InstructorSidebar({ isOpen = false, onClose }) {
       label: 'Teaching Space',
       items: [
         { name: 'My Batches', path: `${basePath}/batches`, icon: Users },
+        { name: 'Live Lectures', path: `${basePath}/live-lectures`, icon: Video },
         { name: 'Lecture Schedule', path: `${basePath}/schedule`, icon: CalendarDays },
         { name: 'Course Content', path: `${basePath}/content`, icon: BookOpen },
         { name: 'Quizzes & Tests', path: `${basePath}/quizzes`, icon: Award },

@@ -27,6 +27,10 @@ const adminCourseReviewRoutes = require("./routes/adminCourseReview.routes");
 const adminReportRoutes = require("./routes/adminReport.routes");
 const adminSettingRoutes = require("./routes/adminSetting.routes");
 const profileRoutes = require("./routes/profile.routes");
+const webhookRoutes = require("./routes/webhook.routes");
+const recordingRoutes = require("./routes/recording.routes");
+const googleDriveOAuthRoutes = require("./routes/googleDriveOAuth.routes");
+const googleDriveOAuthController = require("./controllers/googleDriveOAuth.controller");
 
 const app = express();
 
@@ -72,6 +76,10 @@ app.use(
         allowedOrigins.includes(cleanOrigin) ||
         cleanOrigin.endsWith(".vercel.app") ||
         cleanOrigin.includes("localhost") ||
+        cleanOrigin.includes("192.168.") ||
+        cleanOrigin.includes("10.") ||
+        cleanOrigin.includes("172.") ||
+        cleanOrigin.endsWith(".local") ||
         cleanOrigin.includes("127.0.0.1") ||
         process.env.NODE_ENV !== "production"
       ) {
@@ -82,6 +90,9 @@ app.use(
     credentials: true,
   })
 );
+
+// LiveKit webhooks MUST be mounted BEFORE global express.json() to preserve raw payload signature
+app.use("/api/webhooks", webhookRoutes);
 
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true, limit: "5mb" }));
@@ -146,6 +157,11 @@ app.use("/api/admin/reports", adminReportRoutes);
 app.use("/api/admin/settings", adminSettingRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/profile", profileRoutes);
+app.use("/api/recordings", recordingRoutes);
+app.use("/api/admin/integrations/google-drive", googleDriveOAuthRoutes);
+
+// Google OAuth2 browser redirect target matching GOOGLE_OAUTH_REDIRECT_URI=http://localhost:5001/oauth2callback
+app.get("/oauth2callback", googleDriveOAuthController.oauthCallback);
 
 // Catch 404 for undefined routes
 app.use((req, res) => {

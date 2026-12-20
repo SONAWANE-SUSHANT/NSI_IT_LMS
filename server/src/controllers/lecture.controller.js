@@ -1,4 +1,5 @@
 const lectureService = require("../services/lecture.service");
+const courseAccessService = require("../services/courseAccess.service");
 
 /*
  * Create Lecture
@@ -6,9 +7,11 @@ const lectureService = require("../services/lecture.service");
 const createLecture = async (req, res) => {
   try {
     const { moduleId } = req.params;
+    const actingInstructorId = courseAccessService.resolveInstructorId(req);
 
     const lecture = await lectureService.createLecture({
       moduleId: Number(moduleId),
+      batchId: req.body.batch_id !== undefined ? req.body.batch_id : req.body.batchId,
 
       title: req.body.title,
       description: req.body.description,
@@ -31,6 +34,7 @@ const createLecture = async (req, res) => {
       recording_status: req.body.recording_status,
 
       userId: req.user?.id || null,
+      actingInstructorId,
     });
 
     return res.status(201).json({
@@ -41,7 +45,7 @@ const createLecture = async (req, res) => {
   } catch (error) {
     console.error("Create lecture error:", error);
 
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       message: error.message,
     });
@@ -54,10 +58,12 @@ const createLecture = async (req, res) => {
 const getLecturesByModule = async (req, res) => {
   try {
     const { moduleId } = req.params;
+    const batchId = req.query.batch_id;
 
     const lectures =
       await lectureService.getLecturesByModule(
-        Number(moduleId)
+        Number(moduleId),
+        batchId
       );
 
     return res.status(200).json({
@@ -108,10 +114,12 @@ const getLectureById = async (req, res) => {
 const updateLecture = async (req, res) => {
   try {
     const { lectureId } = req.params;
+    const actingInstructorId = courseAccessService.resolveInstructorId(req);
 
     const lecture =
       await lectureService.updateLecture({
         lectureId: Number(lectureId),
+        batchId: req.body.batch_id !== undefined ? req.body.batch_id : req.body.batchId,
 
         title: req.body.title,
         description: req.body.description,
@@ -131,6 +139,7 @@ const updateLecture = async (req, res) => {
         recording_status: req.body.recording_status,
 
         userId: req.user?.id || null,
+        actingInstructorId,
       });
 
     return res.status(200).json({
@@ -141,7 +150,7 @@ const updateLecture = async (req, res) => {
   } catch (error) {
     console.error("Update lecture error:", error);
 
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       message: error.message,
     });
@@ -154,12 +163,14 @@ const updateLecture = async (req, res) => {
 const updateLectureStatus = async (req, res) => {
   try {
     const { lectureId } = req.params;
+    const actingInstructorId = courseAccessService.resolveInstructorId(req);
 
     const lecture =
       await lectureService.updateLectureStatus({
         lectureId: Number(lectureId),
         status: req.body.status,
         userId: req.user?.id || null,
+        actingInstructorId,
       });
 
     return res.status(200).json({
@@ -173,7 +184,7 @@ const updateLectureStatus = async (req, res) => {
       error
     );
 
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       message: error.message,
     });
@@ -186,12 +197,14 @@ const updateLectureStatus = async (req, res) => {
 const updateLectureOrder = async (req, res) => {
   try {
     const { lectureId } = req.params;
+    const actingInstructorId = courseAccessService.resolveInstructorId(req);
 
     const lecture =
       await lectureService.updateLectureOrder({
         lectureId: Number(lectureId),
         display_order: req.body.display_order,
         userId: req.user?.id || null,
+        actingInstructorId,
       });
 
     return res.status(200).json({
@@ -205,7 +218,7 @@ const updateLectureOrder = async (req, res) => {
       error
     );
 
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       message: error.message,
     });
@@ -218,11 +231,13 @@ const updateLectureOrder = async (req, res) => {
 const deleteLecture = async (req, res) => {
   try {
     const { lectureId } = req.params;
+    const actingInstructorId = courseAccessService.resolveInstructorId(req);
 
     const lecture =
       await lectureService.deleteLecture({
         lectureId: Number(lectureId),
         userId: req.user?.id || null,
+        actingInstructorId,
       });
 
     return res.status(200).json({
@@ -233,7 +248,7 @@ const deleteLecture = async (req, res) => {
   } catch (error) {
     console.error("Delete lecture error:", error);
 
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       message: error.message,
     });

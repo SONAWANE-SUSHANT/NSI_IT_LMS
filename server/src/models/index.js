@@ -56,6 +56,17 @@ Lecture.belongsTo(CourseModule, {
   as: "module",
 });
 
+// 4b. Batch ↔ Sessions (Lectures)
+CourseBatch.hasMany(Lecture, {
+  foreignKey: "batch_id",
+  as: "sessions",
+});
+
+Lecture.belongsTo(CourseBatch, {
+  foreignKey: "batch_id",
+  as: "batch",
+});
+
 // 5. Session ↔ Notes
 Lecture.hasMany(LectureNote, {
   foreignKey: "session_id",

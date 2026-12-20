@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
   ChevronLeft,
@@ -87,6 +87,8 @@ function formatDate(dt) {
 
 export default function ScheduleCalendarPage({ role = 'student' }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const portalBase = location.pathname.replace(/\/schedule.*$/, '') || `/${role}`;
   const today = useMemo(() => new Date(), []);
   const [viewDate, setViewDate] = useState(new Date(today.getFullYear(), today.getMonth(), 1));
   const [selectedDate, setSelectedDate] = useState(today);
@@ -795,6 +797,15 @@ export default function ScheduleCalendarPage({ role = 'student' }) {
                           >
                             <Video className="w-3.5 h-3.5 text-[#3c4cb8]" />
                             <span>Watch Recording</span>
+                          </button>
+                        ) : (role === 'student' || role === 'instructor') ? (
+                          <button
+                            type="button"
+                            onClick={() => navigate(`${portalBase}/live-sessions/${lec.id}`)}
+                            className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#3c4cb8] bg-[#EEF0FB] hover:bg-indigo-100 transition-all cursor-pointer"
+                          >
+                            <Video className="w-3.5 h-3.5" />
+                            <span>View Live Session</span>
                           </button>
                         ) : (
                           <span className="text-xs text-slate-400 italic py-2 block text-center w-full">Live link available before class</span>

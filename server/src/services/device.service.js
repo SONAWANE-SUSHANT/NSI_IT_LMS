@@ -89,7 +89,7 @@ const handleStudentDeviceLogin = async (user, req) => {
 
   // If not a student (e.g. Admin or Instructor), we track the device without blocking
   if (!isStudent) {
-    const [dev] = await UserDevice.findOrCreate({
+    const [dev, created] = await UserDevice.findOrCreate({
       where: { user_id: user.id, device_id: deviceInfo.device_id },
       defaults: {
         ...deviceInfo,
@@ -99,10 +99,12 @@ const handleStudentDeviceLogin = async (user, req) => {
         last_active_at: new Date(),
       },
     });
-    dev.last_login_at = new Date();
-    dev.last_active_at = new Date();
-    dev.last_ip_address = deviceInfo.last_ip_address;
-    await dev.save();
+    if (!created) {
+      dev.last_login_at = new Date();
+      dev.last_active_at = new Date();
+      dev.last_ip_address = deviceInfo.last_ip_address;
+      await dev.save();
+    }
     return { success: true, device: dev };
   }
 

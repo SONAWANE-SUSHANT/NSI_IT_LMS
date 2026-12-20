@@ -60,6 +60,8 @@ export default function StudentDashboard() {
 
   const coursesPath = isViewingAsAdmin ? `${baseRoute}/courses` : '/student/courses';
   const schedulePath = isViewingAsAdmin ? `${baseRoute}/schedule` : '/student/schedule';
+  const liveLecturesPath = isViewingAsAdmin ? `${baseRoute}/live-lectures` : '/student/live-lectures';
+  const liveSessionBase = isViewingAsAdmin ? `${baseRoute}/live-sessions` : '/student/live-sessions';
 
   const loadData = async () => {
     setIsLoading(true);
@@ -296,13 +298,22 @@ export default function StudentDashboard() {
                   Scheduled interactive sessions
                 </p>
               </div>
-              <Link
-                to={schedulePath}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#3c4cb8] hover:text-[#2e3a8c] transition-colors"
-              >
-                <span>Calendar</span>
-                <CalendarDays size={14} />
-              </Link>
+              <div className="flex items-center gap-3">
+                <Link
+                  to={liveLecturesPath}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#3c4cb8] hover:text-[#2e3a8c] transition-colors"
+                >
+                  <span>Live Hub</span>
+                  <Video size={14} />
+                </Link>
+                <Link
+                  to={schedulePath}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 hover:text-[#2e3a8c] transition-colors"
+                >
+                  <span>Calendar</span>
+                  <CalendarDays size={14} />
+                </Link>
+              </div>
             </div>
 
             {isLoading ? (
@@ -356,7 +367,7 @@ export default function StudentDashboard() {
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                       {session.session_url ? (
                         <a
                           href={session.session_url}
@@ -369,10 +380,23 @@ export default function StudentDashboard() {
                           <span>Join Class</span>
                           <ExternalLink size={11} />
                         </a>
+                      ) : session.canJoin ? (
+                        <Link
+                          to={`${liveSessionBase}/${session.id}/classroom`}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition-all shadow-xs min-h-[38px]"
+                          style={{ background: ADMIN_PRIMARY }}
+                        >
+                          <Video size={13} />
+                          <span>Join Live Class</span>
+                        </Link>
                       ) : (
-                        <span className="text-xs text-slate-400 italic font-medium">
-                          Link will be available when session begins
-                        </span>
+                        <Link
+                          to={`${liveSessionBase}/${session.id}`}
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-[#3c4cb8] bg-[#e7e9fb] hover:bg-indigo-100 transition-all min-h-[38px]"
+                        >
+                          <Video size={13} />
+                          <span>View Session Details</span>
+                        </Link>
                       )}
                     </div>
                   </div>

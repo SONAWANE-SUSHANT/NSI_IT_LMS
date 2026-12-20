@@ -15,6 +15,7 @@ const validateCreateLecture = (req, res, next) => {
   const duration_minutes = req.body.duration_minutes;
   const recording_provider = req.body.recording_provider;
   const recording_status = req.body.recording_status;
+  const batchIdRaw = req.body.batch_id !== undefined ? req.body.batch_id : req.body.batchId;
 
   if (!title) {
     return res.status(400).json({
@@ -79,6 +80,18 @@ const validateCreateLecture = (req, res, next) => {
     });
   }
 
+  if (
+    batchIdRaw !== undefined &&
+    batchIdRaw !== null &&
+    batchIdRaw !== "" &&
+    (!Number.isInteger(Number(batchIdRaw)) || Number(batchIdRaw) <= 0)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "batch_id must be a positive integer",
+    });
+  }
+
   req.body.title = title;
   next();
 };
@@ -90,6 +103,7 @@ const validateUpdateLecture = (req, res, next) => {
   const duration_minutes = req.body.duration_minutes;
   const recording_provider = req.body.recording_provider;
   const recording_status = req.body.recording_status;
+  const batchIdRaw = req.body.batch_id !== undefined ? req.body.batch_id : req.body.batchId;
 
   if (session_type && !["RECORDED", "LIVE"].includes(session_type)) {
     return res.status(400).json({
@@ -144,6 +158,18 @@ const validateUpdateLecture = (req, res, next) => {
     return res.status(400).json({
       success: false,
       message: "Invalid recording status",
+    });
+  }
+
+  if (
+    batchIdRaw !== undefined &&
+    batchIdRaw !== null &&
+    batchIdRaw !== "" &&
+    (!Number.isInteger(Number(batchIdRaw)) || Number(batchIdRaw) <= 0)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "batch_id must be a positive integer",
     });
   }
 

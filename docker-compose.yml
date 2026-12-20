@@ -1,0 +1,61 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: nsi-livekit-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - livekit_redis_data:/data
+    networks:
+      - livekit-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  livekit-server:
+    image: livekit/livekit-server:latest
+    container_name: livekit-server
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: ["--config", "/etc/livekit.yaml", "--bind", "0.0.0.0"]
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - livekit-net
+    restart: unless-stopped
+
+  livekit-egress:
+    image: livekit/egress:latest
+    container_name: nsi-livekit-egress
+    depends_on:
+      redis:
+        condition: service_healthy
+      livekit-server:
+        condition: service_started
+    shm_size: "1gb"
+    cap_add:
+      - SYS_ADMIN
+    environment:
+      EGRESS_CONFIG_FILE: /etc/egress.yaml
+    volumes:
+      - ./livekit/egress.yaml:/etc/egress.yaml:ro
+      - ./server/storage/livekit-recordings:/recordings
+    networks:
+      - livekit-net
+    restart: unless-stopped
+
+networks:
+  livekit-net:
+    driver: bridge
+
+volumes:
+  livekit_redis_data:

@@ -161,7 +161,6 @@ export default function InstructorScheduleSessionModal({ batch, onClose, onSucce
               >
                 <option value="LIVE">Live Interactive Class</option>
                 <option value="RECORDED">Pre-recorded Lecture</option>
-                <option value="DOUBT_SESSION">Doubt Clearing Session</option>
               </select>
             </div>
             <div>

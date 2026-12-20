@@ -1,10 +1,72 @@
-const { Course, CourseModule, Lecture, LectureNote, User } = require("../models");
+const { Op } = require("sequelize");
+const {
+  Course,
+  CourseBatch,
+  CourseInstructor,
+  CourseModule,
+  Lecture,
+  LectureNote,
+  User,
+} = require("../models");
+
+/**
+ * Verify an instructor is actively assigned to a batch (when actingInstructorId is provided)
+ */
+const assertInstructorBatchAccess = async (batchId, actingInstructorId) => {
+  if (!actingInstructorId || !batchId) return;
+
+  const assignment = await CourseInstructor.findOne({
+    where: {
+      batch_id: Number(batchId),
+      instructor_id: actingInstructorId,
+      status: "ACTIVE",
+    },
+  });
+
+  if (!assignment) {
+    const error = new Error("You are not authorized to manage sessions for this batch");
+    error.status = 403;
+    throw error;
+  }
+};
+
+/**
+ * Validate optional batch_id belongs to the same course as moduleId,
+ * and if user is an instructor (non-admin), verify active assignment to that batch.
+ */
+const validateBatchForModule = async ({ batchId, moduleCourseId, instructorId }) => {
+  if (batchId === undefined || batchId === null || batchId === "") {
+    return null;
+  }
+
+  const numericBatchId = Number(batchId);
+  const batch = await CourseBatch.findByPk(numericBatchId, {
+    attributes: ["id", "course_id", "name", "batch_code"],
+  });
+
+  if (!batch) {
+    const error = new Error("Batch not found");
+    error.status = 404;
+    throw error;
+  }
+
+  if (Number(batch.course_id) !== Number(moduleCourseId)) {
+    const error = new Error("Selected batch and module must belong to the same course");
+    error.status = 400;
+    throw error;
+  }
+
+  await assertInstructorBatchAccess(numericBatchId, instructorId);
+
+  return numericBatchId;
+};
 
 /*
  * Create Lecture / Session
  */
 const createLecture = async ({
   moduleId,
+  batchId,
   instructorId,
   title,
   description,
@@ -20,12 +82,21 @@ const createLecture = async ({
   recording_provider,
   recording_status,
   userId,
+  actingInstructorId,
 }) => {
   const module = await CourseModule.findByPk(moduleId);
 
   if (!module) {
-    throw new Error("Course module not found");
+    const error = new Error("Course module not found");
+    error.status = 404;
+    throw error;
   }
+
+  const resolvedBatchId = await validateBatchForModule({
+    batchId,
+    moduleCourseId: module.course_id,
+    instructorId: actingInstructorId || null,
+  });
 
   const resolvedSessionType = session_type || lecture_type || "LIVE";
   const rawRecordingUrl = recording_url || (resolvedSessionType === "RECORDED" ? (session_url || meet_url) : null);
@@ -36,6 +107,7 @@ const createLecture = async ({
 
   const lecture = await Lecture.create({
     module_id: moduleId,
+    batch_id: resolvedBatchId,
     instructor_id: instructorId || null,
     title,
     description: description || null,
@@ -59,7 +131,7 @@ const createLecture = async ({
 /*
  * Get all lectures of a module
  */
-const getLecturesByModule = async (moduleId) => {
+const getLecturesByModule = async (moduleId, batchId = null) => {
   const module = await CourseModule.findByPk(moduleId, {
     attributes: ["id"],
     raw: true,
@@ -69,11 +141,23 @@ const getLecturesByModule = async (moduleId) => {
     throw new Error("Course module not found");
   }
 
+  const where = { module_id: moduleId };
+  if (batchId !== null && batchId !== undefined && batchId !== "") {
+    where[Op.or] = [
+      { batch_id: Number(batchId) },
+      { batch_id: null },
+    ];
+  }
+
   return await Lecture.findAll({
-    where: {
-      module_id: moduleId,
-    },
+    where,
     include: [
+      {
+        model: CourseBatch,
+        as: "batch",
+        attributes: ["id", "name", "batch_code", "course_id"],
+        required: false,
+      },
       {
         model: LectureNote,
         as: "notes",
@@ -97,6 +181,12 @@ const getLecturesByModule = async (moduleId) => {
 const getLectureById = async (lectureId) => {
   const lecture = await Lecture.findByPk(lectureId, {
     include: [
+      {
+        model: CourseBatch,
+        as: "batch",
+        attributes: ["id", "name", "batch_code", "course_id"],
+        required: false,
+      },
       {
         model: CourseModule,
         as: "module",
@@ -133,6 +223,7 @@ const getLectureById = async (lectureId) => {
  */
 const updateLecture = async ({
   lectureId,
+  batchId,
   instructorId,
   title,
   description,
@@ -148,11 +239,43 @@ const updateLecture = async ({
   recording_provider,
   recording_status,
   userId,
+  actingInstructorId,
 }) => {
-  const lecture = await Lecture.findByPk(lectureId);
+  const lecture = await Lecture.findByPk(lectureId, {
+    include: [
+      {
+        model: CourseModule,
+        as: "module",
+        attributes: ["id", "course_id"],
+      },
+    ],
+  });
 
   if (!lecture) {
-    throw new Error("Lecture not found");
+    const error = new Error("Lecture not found");
+    error.status = 404;
+    throw error;
+  }
+
+  // If existing lecture is bound to a batch and caller is an instructor, verify authorization
+  await assertInstructorBatchAccess(lecture.batch_id, actingInstructorId);
+
+  if (["LIVE", "COMPLETED"].includes(lecture.status) && actingInstructorId) {
+    const error = new Error(`Cannot edit a session that is currently ${lecture.status}`);
+    error.status = 409;
+    throw error;
+  }
+
+  if (batchId !== undefined) {
+    if (batchId === null || batchId === "") {
+      lecture.batch_id = null;
+    } else {
+      lecture.batch_id = await validateBatchForModule({
+        batchId,
+        moduleCourseId: lecture.module?.course_id,
+        instructorId: actingInstructorId || null,
+      });
+    }
   }
 
   if (title !== undefined) {
@@ -228,12 +351,16 @@ const updateLecture = async ({
 /*
  * Update status
  */
-const updateLectureStatus = async ({ lectureId, status, userId }) => {
+const updateLectureStatus = async ({ lectureId, status, userId, actingInstructorId }) => {
   const lecture = await Lecture.findByPk(lectureId);
 
   if (!lecture) {
-    throw new Error("Lecture not found");
+    const error = new Error("Lecture not found");
+    error.status = 404;
+    throw error;
   }
+
+  await assertInstructorBatchAccess(lecture.batch_id, actingInstructorId);
 
   lecture.status = status;
 
@@ -250,12 +377,16 @@ const updateLectureStatus = async ({ lectureId, status, userId }) => {
 /*
  * Update order
  */
-const updateLectureOrder = async ({ lectureId, display_order, userId }) => {
+const updateLectureOrder = async ({ lectureId, display_order, userId, actingInstructorId }) => {
   const lecture = await Lecture.findByPk(lectureId);
 
   if (!lecture) {
-    throw new Error("Lecture not found");
+    const error = new Error("Lecture not found");
+    error.status = 404;
+    throw error;
   }
+
+  await assertInstructorBatchAccess(lecture.batch_id, actingInstructorId);
 
   lecture.display_order = display_order;
   lecture.updated_by = userId || null;
@@ -268,11 +399,27 @@ const updateLectureOrder = async ({ lectureId, display_order, userId }) => {
 /*
  * Delete / cancel lecture
  */
-const deleteLecture = async ({ lectureId, userId }) => {
+const deleteLecture = async ({ lectureId, userId, actingInstructorId }) => {
   const lecture = await Lecture.findByPk(lectureId);
 
   if (!lecture) {
-    throw new Error("Lecture not found");
+    const error = new Error("Lecture not found");
+    error.status = 404;
+    throw error;
+  }
+
+  await assertInstructorBatchAccess(lecture.batch_id, actingInstructorId);
+
+  if (lecture.status === "LIVE") {
+    const error = new Error("An active LIVE session must be ended rather than cancelled");
+    error.status = 409;
+    throw error;
+  }
+
+  if (lecture.status === "COMPLETED") {
+    const error = new Error("Completed sessions cannot be cancelled");
+    error.status = 409;
+    throw error;
   }
 
   lecture.status = "CANCELLED";
